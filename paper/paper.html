@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Solar flare forecasting from SHARP time series: do neural networks beat logistic regression?</title>
+<style>
+  @page { size: A4; margin: 22mm 20mm 22mm 20mm; }
+  body { font: 11pt/1.42 "Times New Roman", Times, "Liberation Serif", serif; color: #111; margin: 0; }
+  h1 { font-size: 17pt; text-align: center; line-height: 1.25; margin: 0 0 10pt; }
+  .author { text-align: center; font-size: 12pt; margin: 0; }
+  .date { text-align: center; font-size: 11pt; margin: 2pt 0 14pt; }
+  .abstract { border: 0.8pt solid #333; padding: 8pt 12pt; font-size: 10pt; line-height: 1.35; margin-bottom: 16pt; }
+  .abstract h2 { text-align: center; font-size: 11pt; margin: 0 0 6pt; text-transform: uppercase; letter-spacing: .04em; border: 0; }
+  .abstract p { margin: 0 0 5pt; text-align: justify; }
+  h2 { font-size: 12.5pt; text-transform: uppercase; margin: 16pt 0 6pt; break-after: avoid; }
+  h3 { font-size: 11pt; font-style: italic; font-weight: bold; margin: 10pt 0 4pt; break-after: avoid; }
+  p { margin: 0 0 7pt; text-align: justify; hyphens: auto; }
+  ul, ol { margin: 0 0 7pt; padding-left: 18pt; }
+  li { margin-bottom: 3pt; text-align: justify; }
+  figure { margin: 10pt 0 12pt; break-inside: avoid; text-align: center; }
+  figure img { max-width: 100%; }
+  figcaption { font-size: 9.5pt; text-align: justify; margin-top: 4pt; line-height: 1.3; }
+  table { border-collapse: collapse; margin: 6pt auto 4pt; font-size: 9.5pt; break-inside: avoid; }
+  caption { caption-side: top; font-size: 9.5pt; text-align: left; margin-bottom: 4pt; }
+  th, td { padding: 2.5pt 7pt; text-align: right; }
+  th:first-child, td:first-child { text-align: left; }
+  thead tr { border-top: 1.2pt solid #000; border-bottom: 0.7pt solid #000; }
+  tbody tr:last-child { border-bottom: 1.2pt solid #000; }
+  .eq { text-align: center; margin: 6pt 0 8pt; font-style: italic; }
+  .refs p { font-size: 9.5pt; padding-left: 18pt; text-indent: -18pt; margin-bottom: 4pt; text-align: left; }
+  .tblnote { font-size: 8.5pt; text-align: left; margin: 0 0 10pt; }
+  b.best { font-weight: bold; }
+  .kw { font-style: italic; }
+</style>
+</head>
+<body>
+
+<h1>Solar Flare Forecasting from SDO/HMI Magnetic Time Series: Do Neural Networks Beat Logistic Regression?</h1>
+<p class="author">Aadi S.</p>
+<p class="date">14 December 2026</p>
+
+<div class="abstract">
+<h2>Abstract</h2>
+<p><b>Background.</b> Major solar flares (GOES class M1.0 and above) disrupt radio communication, navigation and satellite operations, and are rare. Many studies report that recurrent and convolutional neural networks forecast them from Space-weather HMI Active Region Patch (SHARP) magnetic parameters, but fewer compare them with strong classical baselines under splits that keep active regions and years apart.</p>
+<p><b>Methods.</b> We forecast whether an active region (AR) produces a flare &ge;M1.0 within 24 h, given a 12 h history (60 steps at 12 min cadence) of SHARP parameters. We compare a long short-term memory network (LSTM), a dilated temporal convolutional network (1D CNN) and a last-step multilayer perceptron (MLP) with three classical baselines: Schrijver's <i>R</i> alone, logistic regression on the last time step, and logistic regression with hand-made 12 h trend features. Models are evaluated on (i) a physics-based simulator of flux emergence, free-energy storage and stochastic flaring, and (ii) the SWAN-SF benchmark of 331,185 real SHARP time series (2010&ndash;2018), trained on 2010&ndash;2013, tuned on 2013&ndash;2014 and tested on 2014&ndash;2018. Decision thresholds maximise the true skill statistic (TSS) on validation data. Uncertainty is estimated with a paired bootstrap over active regions.</p>
+<p><b>Results.</b> On the simulator, models that see the history beat snapshot logistic regression by 0.017&ndash;0.029 TSS (95% CIs exclude zero); the best were logistic regression with trend features (TSS 0.908) and the LSTM (0.903). On SWAN-SF, snapshot logistic regression scored best (TSS 0.872, 95% CI 0.828&ndash;0.905; Heidke skill 0.278; Brier skill 0.347), ahead of the LSTM (0.853), MLP (0.844) and 1D CNN (0.821). Its margin over the CNN (+0.052) and MLP (+0.029) was significant; over the LSTM (+0.019, CI &minus;0.004 to 0.039) it was not. <i>R</i> alone reached 0.826. The networks fitted the training years ever more closely while validation skill stalled or fell.</p>
+<p><b>Conclusion.</b> On real SHARP data, deep networks did not beat a linear model on the latest magnetic parameters. The temporal signal that helps in simulation is weak or unstable across solar-cycle phases in real data, and heavily overlapping training windows let networks memorise. Claims of deep-learning gains in flare forecasting should be tested against tuned linear baselines, with region- and time-disjoint splits and confidence intervals.</p>
+<p><span class="kw"><b>Keywords:</b> solar flares; space weather; SDO/HMI; SHARP; SWAN-SF; LSTM; temporal convolutional network; true skill statistic; forecast verification</span></p>
+</div>
+
+<h2>1. Introduction</h2>
+<p>Solar flares are sudden releases of magnetic energy stored in the corona above active regions. The largest, of GOES X-ray class M and X (peak 1&ndash;8 &Aring; flux &ge;10<sup>&minus;5</sup> and &ge;10<sup>&minus;4</sup> W m<sup>&minus;2</sup>), cause radio blackouts on the sunlit side of the Earth and are often accompanied by energetic particles and coronal mass ejections. Forecasting them a day ahead is an operational goal of space-weather centres.</p>
+<p>Since the launch of the Solar Dynamics Observatory (SDO) in 2010, its Helioseismic and Magnetic Imager (HMI) has measured the photospheric vector magnetic field every 12 minutes. The SHARP pipeline (Bobra et al. 2014) condenses each active region into some 25 scalar parameters, such as total unsigned flux, current helicity, a proxy for the photospheric free energy and the shear angle. Bobra &amp; Couvidat (2015) showed that a support vector machine on these parameters forecasts &ge;M1.0 flares within 24 h with a TSS of about 0.76. A large literature has since applied deep networks: fully connected (Nishizuka et al. 2018), recurrent (Liu et al. 2019) and convolutional, often reporting improvements.</p>
+<p>Comparisons are hard to read. Scores depend on the event definition, the class balance, the sampling of windows and, above all, the split. Consecutive SHARP windows from one region are almost identical, so random splits put near-copies of test samples into training. The SWAN-SF benchmark (Angryk et al. 2020) addresses this by dividing nine years of data into five partitions in time. Ahmadzadeh et al. (2021) showed how sensitive results on it are to sampling choices.</p>
+<p>This study asks a narrow question: <i>under region- and time-disjoint evaluation, do neural networks that read the 12 h history of SHARP parameters forecast major flares better than logistic regression?</i> We answer it twice: on a simulator where we know a temporal signal exists, and on SWAN-SF, with paired bootstrap confidence intervals.</p>
+
+<h2>2. Physical background</h2>
+<p>Only the energy in excess of the potential (current-free) field with the same boundary flux can be released in a flare:</p>
+<p class="eq">E<sub>free</sub> = &int; (B<sup>2</sup> &minus; B<sub>pot</sub><sup>2</sup>) / 8&pi; dV.</p>
+<p>Free energy builds up as photospheric motions shear and twist the field and, above all, as new flux emerges next to existing flux of opposite polarity. This creates compact, strongly sheared polarity inversion lines (PILs), the hallmark of &delta;-spots. Schrijver (2007) found that the unsigned flux near strong-gradient PILs, <i>R</i>, is a strong predictor of major flares. Flares then release the stored energy stochastically. Their energies follow a power law, dN/dE &prop; E<sup>&minus;&alpha;</sup> with &alpha; &asymp; 1.8 (Aschwanden et al. 2017), and the largest flare a region can produce is bounded by its reservoir. X-class flares release of order 10<sup>32</sup> erg (Emslie et al. 2012).</p>
+<p>HMI observes none of this directly. The SHARP parameters are photospheric proxies: extensive quantities such as the total unsigned flux (USFLUX), current helicity (TOTUSJH), vertical current (TOTUSJZ) and excess energy density (TOTPOT), and intensive ones such as the mean shear angle (MEANSHR) and mean field gradient (MEANGBT, MEANGBZ). Measurements degrade towards the limb because of projection, and the parameters span many orders of magnitude. Two consequences matter for forecasting. Size dominates, because big regions have big reservoirs. And whatever triggers a flare at a particular moment is largely invisible in the photosphere, so forecasts are probabilities with an irreducible error.</p>
+
+<h2>3. Data</h2>
+<h3>3.1 Physics-based simulator</h3>
+<p>To test the methods where the answer is known, we built a generator whose causal structure follows Section 2 (code in <code>flaredl/physics.py</code>). Each AR crosses the visible disk for 5&ndash;12 days. Its unsigned flux rises along a logistic curve (time scale 0.4&ndash;1.5 days) to a peak drawn log-uniformly from 3&times;10<sup>20</sup> to 10<sup>23</sup> Mx, then decays over 5&ndash;20 days. With a probability that grows with peak flux, an AR has a &delta;-spot episode that raises its PIL complexity and injects shear. The free-energy fraction <i>q</i> = E<sub>free</sub>/E<sub>pot</sub>, with E<sub>pot</sub> = 10<sup>32</sup> (&Phi;/10<sup>22</sup> Mx)<sup>1.5</sup> erg, evolves as</p>
+<p class="eq">dq/dt = s(t) &minus; q/&tau;<sub>relax</sub> &minus; (flare losses),</p>
+<p>where the injection <i>s</i>(<i>t</i>) combines differential rotation, the &delta;-spot episode and ongoing flux emergence. Flares occur as a Poisson process whose rate scales with E<sub>free</sub> and with the emergence rate d ln &Phi;/dt. Energies are drawn from the power law above, truncated at half the reservoir, and mapped to GOES peak flux by F &asymp; 10<sup>&minus;5</sup>(E/10<sup>31</sup> erg) W m<sup>&minus;2</sup>. Ten SHARP-like observables are noisy monotone functions of the hidden state. They include a projection factor (0.6 + 0.4 cos &lambda;) and noise that grows towards the limb, per-region systematic offsets (0.3 in natural log), and a hidden per-region "activity" factor on the flare rate (0.7 in natural log) that no observable reveals. The simulator is qualitative: it fixes the shape of the problem, not its numbers.</p>
+<p>We simulate 2,000 training, 500 validation and 1,000 test ARs with different random seeds, and cut each into windows every 6 h. The test set has 28,477 windows, 4.9% of them followed by a flare &ge;M1.0 within 24 h.</p>
+
+<h3>3.2 SWAN-SF</h3>
+<p>SWAN-SF (Angryk et al. 2020; Harvard Dataverse doi:10.7910/DVN/EBCFKM) contains multivariate time series of SHARP parameters for HMI active-region patches (HARPs) from May 2010 to August 2018. Each instance is a 12 h window at 12 min cadence, labelled by the largest GOES flare in the following 24 h. The five partitions cover consecutive periods. We converted all 331,185 instances, none skipped, using the 24 physical SHARP parameters. Each value was transformed by sign(x) log<sub>10</sub>(1+|x|); gaps were filled by linear interpolation. Table 1 summarises the partitions. Our counts of M and X windows in partitions 1 and 2 match the published ones.</p>
+<table>
+<caption><b>Table 1.</b> SWAN-SF partitions and their use.</caption>
+<thead><tr><th>Partition</th><th>Period</th><th>Windows</th><th>M</th><th>X</th><th>% &ge;M1</th><th>Use</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>May 2010 &ndash; Mar 2012</td><td>73,492</td><td>1,089</td><td>165</td><td>1.7</td><td>train</td></tr>
+<tr><td>2</td><td>Mar 2012 &ndash; Oct 2013</td><td>88,557</td><td>1,329</td><td>72</td><td>1.6</td><td>train</td></tr>
+<tr><td>3</td><td>Oct 2013 &ndash; Jun 2014</td><td>42,510</td><td>1,288</td><td>136</td><td>3.3</td><td>validation</td></tr>
+<tr><td>4</td><td>Jun 2014 &ndash; Mar 2015</td><td>51,261</td><td>1,012</td><td>153</td><td>2.3</td><td>test</td></tr>
+<tr><td>5</td><td>Mar 2015 &ndash; Aug 2018</td><td>75,365</td><td>971</td><td>19</td><td>1.3</td><td>test</td></tr>
+</tbody></table>
+<p class="tblnote">Partitions overlap by a few days at their boundaries because windows are dated by their start time.</p>
+<p>The event rate varies with the solar cycle, from 1.3% in the declining phase (partition 5) to 3.3% near maximum (partition 3). This is a realistic shift between training and deployment. TSS is insensitive to it by construction, but the Heidke and Brier scores are not.</p>
+
+<h2>4. Methods</h2>
+<h3>4.1 Forecasters</h3>
+<ul>
+<li><b>LSTM</b> (74k parameters on SWAN-SF): a linear input projection, two LSTM layers of 64 units, and a head on the final hidden state concatenated with the current feature values.</li>
+<li><b>1D CNN</b> (52k): four dilated convolutions (dilations 1, 2, 4, 8; 64 channels; receptive field 31 steps, about 6 h) with batch normalisation, pooled globally and at the last step, plus the current values.</li>
+<li><b>MLP</b> (6k): two hidden layers on the last time step only, the neural counterpart of the snapshot baseline.</li>
+<li><b>Logistic regression (snapshot)</b>: the 24 standardised parameters at the last step, L2-regularised (C = 1). It follows Bobra &amp; Couvidat (2015), who used a support vector machine.</li>
+<li><b>Logistic regression + trends</b>: as above, plus each parameter's 12 h mean, standard deviation and least-squares slope (96 inputs).</li>
+<li><b><i>R</i> alone</b>: R_VALUE at the last step used as the score, so only a threshold is learned.</li>
+</ul>
+<h3>4.2 Training</h3>
+<p>Inputs are standardised with training-set statistics. Networks are trained with binary cross-entropy (no class weighting, to keep probabilities calibrated), AdamW (learning rate 2&times;10<sup>&minus;3</sup>, weight decay 10<sup>&minus;3</sup>), a one-cycle schedule, batch size 256, gradient clipping at 1, and dropout 0.2, for 15 epochs. The checkpoint with the highest validation AUC is kept. Training ran on 1&ndash;2 CPU cores: on SWAN-SF the LSTM took 16 min and the CNN 9 min.</p>
+<h3>4.3 Verification</h3>
+<p>From the contingency table (TP, FP, FN, TN) we report the true skill statistic, TSS = TP/(TP+FN) &minus; FP/(FP+TN). It is the standard headline score in flare forecasting because it does not depend on the event rate (Bloomfield et al. 2012). We also report the Heidke skill score HSS<sub>2</sub>, the area under the ROC curve (AUC), and the Brier skill score against the training climatology, BSS = 1 &minus; BS/BS<sub>clim</sub>. Each method's threshold is the one that maximises TSS on the validation partition; it is then applied once to the test set.</p>
+<p>Test windows from one region are strongly correlated, so we estimate uncertainty with a cluster bootstrap. We resample active regions (1,000 simulated ARs; 1,230 HARPs in SWAN-SF) with replacement, 1,000 times, and recompute every method's TSS on the same resample. This gives 95% percentile intervals and paired intervals for differences between methods.</p>
+
+<h2>5. Results</h2>
+<h3>5.1 Simulated active regions</h3>
+<table>
+<caption><b>Table 2.</b> Test-set scores on 1,000 simulated active regions (28,477 windows, 4.9% positive).</caption>
+<thead><tr><th>Method</th><th>TSS [95% CI]</th><th>HSS<sub>2</sub></th><th>AUC</th><th>BSS</th><th>POD</th><th>FAR</th></tr></thead>
+<tbody>
+<tr><td>LSTM</td><td>0.903 [0.889, 0.916]</td><td>0.528</td><td>0.985</td><td>0.557</td><td>0.981</td><td>0.607</td></tr>
+<tr><td>1D CNN</td><td>0.896 [0.880, 0.912]</td><td>0.550</td><td>0.984</td><td>0.541</td><td>0.966</td><td>0.584</td></tr>
+<tr><td>MLP (last step)</td><td>0.885 [0.868, 0.901]</td><td>0.506</td><td>0.983</td><td>0.545</td><td>0.968</td><td>0.625</td></tr>
+<tr><td>Logistic regression + trends</td><td><b>0.908</b> [0.894, 0.921]</td><td><b>0.560</b></td><td><b>0.987</b></td><td><b>0.593</b></td><td>0.977</td><td>0.578</td></tr>
+<tr><td>Logistic regression (last step)</td><td>0.879 [0.862, 0.896]</td><td>0.509</td><td>0.982</td><td>0.520</td><td>0.961</td><td>0.621</td></tr>
+<tr><td><i>R</i> alone</td><td>0.620 [0.581, 0.659]</td><td>0.162</td><td>0.875</td><td>&ndash;</td><td>0.933</td><td>0.867</td></tr>
+</tbody></table>
+<p class="tblnote">POD: probability of detection. FAR: false alarm ratio, FP/(TP+FP). BSS is not defined for <i>R</i>, which is a score, not a probability.</p>
+<p>In the simulator, flare rates depend on flux emergence and free-energy build-up, which are trends, and the history-aware models use them. The LSTM, CNN and trend-augmented logistic regression all beat snapshot logistic regression, by 0.023 [0.011, 0.035], 0.017 [0.003, 0.031] and 0.029 [0.017, 0.040] TSS. The MLP does not (0.006 [&minus;0.008, 0.020]). The networks, however, do not beat a linear model given three simple summary statistics per parameter. <i>R</i> alone is weak here because the simulator's <i>R</i> tracks &delta;-spot complexity, which only some flaring regions develop. Figure 1 replays hourly forecasts for one flare-productive region.</p>
+<figure>
+<img src="fig/timeline.png" style="width:92%">
+<figcaption><b>Figure 1.</b> One simulated active region. Top: unsigned flux and hidden free energy, each relative to its peak. Middle: flares, with M-class events in orange. Bottom: hourly forecasts of P(&ge;M1 within 24 h); shading marks times when an M flare did follow within 24 h. Probabilities rise with emergence and energy build-up, and decay slowly after the flaring period because the observable proxies lag the drained reservoir. Author's analysis.</figcaption>
+</figure>
+
+<h3>5.2 SWAN-SF</h3>
+<table>
+<caption><b>Table 3.</b> Test-set scores on SWAN-SF partitions 4&ndash;5 (2014&ndash;2018; 126,626 windows, 1.7% positive).</caption>
+<thead><tr><th>Method</th><th>TSS [95% CI]</th><th>HSS<sub>2</sub></th><th>AUC</th><th>BSS</th><th>POD</th><th>FAR</th></tr></thead>
+<tbody>
+<tr><td>LSTM</td><td>0.853 [0.813, 0.882]</td><td>0.204</td><td>0.972</td><td>0.247</td><td>0.966</td><td>0.871</td></tr>
+<tr><td>1D CNN</td><td>0.821 [0.756, 0.869]</td><td>0.222</td><td>0.966</td><td>0.252</td><td>0.917</td><td>0.859</td></tr>
+<tr><td>MLP (last step)</td><td>0.844 [0.792, 0.881]</td><td>0.223</td><td>0.972</td><td>0.277</td><td>0.943</td><td>0.858</td></tr>
+<tr><td>Logistic regression + trends</td><td>0.867 [0.823, 0.898]</td><td>0.245</td><td>0.979</td><td>0.339</td><td>0.957</td><td>0.845</td></tr>
+<tr><td>Logistic regression (last step)</td><td><b>0.872</b> [0.828, 0.905]</td><td><b>0.278</b></td><td><b>0.980</b></td><td><b>0.347</b></td><td>0.948</td><td>0.823</td></tr>
+<tr><td><i>R</i> alone</td><td>0.826 [0.771, 0.870]</td><td>0.191</td><td>0.968</td><td>&ndash;</td><td>0.943</td><td>0.878</td></tr>
+</tbody></table>
+<p>On real data the ordering reverses (Table 3, Figure 2). Snapshot logistic regression scores best on every metric. Paired bootstrap differences in TSS (logistic regression minus the other method) are: 1D CNN +0.052 [0.011, 0.102]; MLP +0.029 [0.009, 0.052]; LSTM +0.019 [&minus;0.004, 0.039]; logistic regression + trends +0.006 [&minus;0.008, 0.018]; <i>R</i> alone +0.047 [0.003, 0.094]. The LSTM is therefore statistically indistinguishable from the linear model, but no better, and the CNN and MLP are worse. Adding trend features, which helped in the simulator, does not help here. The ordering holds in each test partition separately. TSS for snapshot logistic regression, LSTM and CNN is 0.866, 0.857 and 0.793 in partition 4, and 0.869, 0.838 and 0.841 in partition 5.</p>
+<figure>
+<img src="fig/tss_ci.png" style="width:96%">
+<figcaption><b>Figure 2.</b> Test-set TSS with 95% bootstrap intervals (resampling active regions). Left: simulator, where history-aware models gain. Right: SWAN-SF, where snapshot logistic regression is best and the networks' intervals are wider. Author's analysis.</figcaption>
+</figure>
+
+<h3>5.3 Why the networks fall behind: memorisation</h3>
+<p>Figure 3 shows the training curves. The training loss of the LSTM and CNN falls by an order of magnitude over 15 epochs, while validation AUC on 2013&ndash;2014 is flat for the LSTM and falls for the CNN, from 0.949 after one epoch to 0.874. The kept checkpoints are from epoch 2 (LSTM) and epoch 1 (CNN), so the networks were scored almost before they had learned anything that logistic regression could not. Two features of the data explain this. First, there are far fewer independent examples than windows: SWAN-SF windows are sampled densely, consecutive windows of one region share most of their history, and the training set's 162,049 windows contain only 2,655 positives from a few hundred flaring regions. Second, the solar cycle shifts the distribution between partitions, so patterns specific to 2010&ndash;2013 do not carry over.</p>
+<figure>
+<img src="fig/swansf_training.png" style="width:90%">
+<figcaption><b>Figure 3.</b> SWAN-SF training loss (left, log scale) and validation AUC on partition 3 (right) by epoch. The networks keep fitting the training years while their skill on later years stalls (LSTM, MLP) or declines (CNN). Author's analysis.</figcaption>
+</figure>
+
+<h3>5.4 What the linear model uses</h3>
+<p>The largest standardised coefficients of snapshot logistic regression on SWAN-SF are R_VALUE (+5.7), MEANGBZ (+3.2), MEANGBT (&minus;3.0), TOTUSJH (+2.9) and TOTBSQ (&minus;2.8). Several parameters are strongly collinear, so individual signs should not be over-read. The pattern is clear, though. The model is dominated by the flux near strong-gradient PILs and by current helicity, both proxies for concentrated, non-potential field, with field-gradient terms correcting for region size. <i>R</i> alone already reaches TSS 0.826 on real data, against 0.620 in the simulator, so the real signal is more concentrated in this one physical quantity than our simulator assumed.</p>
+
+<h3>5.5 Probabilities and thresholds</h3>
+<p>All learned models are reasonably calibrated (Figure 4), with Brier skill 0.25&ndash;0.35 on SWAN-SF. TSS-optimal thresholds, however, sit at low probabilities. About 95% of flares are caught, but 82&ndash;88% of positive forecasts are false alarms, and HSS<sub>2</sub> is only 0.20&ndash;0.28. This is not a flaw of any one method. TSS weighs a missed flare and a false alarm in proportion to how rare each class is, which suits users who cannot afford a miss. A user who must act on every alarm would choose a higher threshold.</p>
+<figure>
+<img src="fig/swansf_reliability.png" style="width:52%">
+<figcaption><b>Figure 4.</b> Reliability on the SWAN-SF test set (bins with at least 30 windows). Logistic regression tracks the diagonal most closely at low probabilities. Author's analysis.</figcaption>
+</figure>
+
+<h2>6. Discussion</h2>
+<p><b>The main finding.</b> Under region- and time-disjoint evaluation on SWAN-SF, an LSTM, a temporal CNN and an MLP did not beat logistic regression on the latest SHARP parameters, and two of them were significantly worse. This agrees with the broader comparison of operational methods by Leka et al. (2019), which found no class of method clearly dominant, and with warnings that reported gains often reflect evaluation choices (Ahmadzadeh et al. 2021). Our absolute TSS (0.82&ndash;0.87) is higher than Bobra &amp; Couvidat's 0.76. Differences in label definition, window sampling and the many flare-quiet windows from small regions in SWAN-SF make such comparisons across studies unreliable, and we draw no conclusion from them.</p>
+<p><b>Why the simulator and real data disagree.</b> The simulator was built so that flux emergence and free-energy build-up drive the flare rate, and the history-aware models exploited that. On real data, the same models gained nothing. Either the photospheric 12 h trend carries little information beyond the current state, or what it carries is not stable across solar-cycle phases, or the networks could not extract it from so few independent flaring regions. Our design cannot separate these explanations. It does show that a simulator in which deep learning helps is easy to build, so simulator gains should not be taken as evidence about real data.</p>
+<p><b>Limitations.</b> (1) We trained each network once, with one set of hyperparameters and no tuning beyond early stopping. Stronger regularisation, subsampling one window per region per day, or ensembling could narrow the gap. (2) We used SHARP parameters only. Flare history (the strongest operational predictor), magnetogram images and coronal observations were left out. (3) SWAN-SF includes windows near the limb, where SHARP parameters are unreliable. We did not filter them. (4) Thresholds were tuned on a validation partition with twice the test event rate. TSS is robust to this, but HSS and BSS are not. (5) The simulator is qualitative and its parameters were set by hand.</p>
+
+<h2>7. Conclusion</h2>
+<p>We compared neural and classical forecasters of &ge;M1.0 solar flares within 24 h, on a physics-based simulator and on the SWAN-SF benchmark. The data were split by active region and, for SWAN-SF, by period, and every score carries a bootstrap interval. In simulation, models that read the 12 h history gained 0.02&ndash;0.03 TSS. On 2014&ndash;2018 SWAN-SF data, logistic regression on the latest magnetic parameters was the best model (TSS 0.872), and Schrijver's <i>R</i> alone came within 0.05 of it. The practical recommendation is that any claim of a deep-learning gain should be reported against a tuned linear baseline, under time- and region-disjoint splits, and with confidence intervals over active regions.</p>
+
+<h2>Data and code availability</h2>
+<p>Code, trained models and figures: <i>flaredl</i>, github.com/PPonetwothree/SOLAR_03. The converted SWAN-SF data are attached to that repository as release data-v1. The original data are at Harvard Dataverse, doi:10.7910/DVN/EBCFKM. All results can be reproduced on a laptop CPU in under an hour.</p>
+
+<h2>References</h2>
+<div class="refs">
+<p>Ahmadzadeh, A., Aydin, B., Georgoulis, M. K., Kempton, D. J., Mahajan, S. S., &amp; Angryk, R. A. (2021). How to train your flare prediction model: Revisiting robust sampling of rare events. <i>The Astrophysical Journal Supplement Series, 254</i>, 23.</p>
+<p>Angryk, R. A., Martens, P. C., Aydin, B., et al. (2020). Multivariate time series dataset for space weather data analytics. <i>Scientific Data, 7</i>, 227.</p>
+<p>Aschwanden, M. J., Caspi, A., Cohen, C. M. S., et al. (2017). Global energetics of solar flares. V. Energy closure in flares and coronal mass ejections. <i>The Astrophysical Journal, 836</i>, 17.</p>
+<p>Bloomfield, D. S., Higgins, P. A., McAteer, R. T. J., &amp; Gallagher, P. T. (2012). Toward reliable benchmarking of solar flare forecasting methods. <i>The Astrophysical Journal Letters, 747</i>, L41.</p>
+<p>Bobra, M. G., Sun, X., Hoeksema, J. T., et al. (2014). The Helioseismic and Magnetic Imager (HMI) vector magnetic field pipeline: SHARPs &ndash; Space-weather HMI Active Region Patches. <i>Solar Physics, 289</i>, 3549&ndash;3578.</p>
+<p>Bobra, M. G., &amp; Couvidat, S. (2015). Solar flare prediction using SDO/HMI vector magnetic field data with a machine-learning algorithm. <i>The Astrophysical Journal, 798</i>, 135.</p>
+<p>Emslie, A. G., Dennis, B. R., Shih, A. Y., et al. (2012). Global energetics of thirty-eight large solar eruptive events. <i>The Astrophysical Journal, 759</i>, 71.</p>
+<p>Leka, K. D., Park, S.-H., Kusano, K., et al. (2019). A comparison of flare forecasting methods. II. Benchmarks, metrics, and performance results for operational solar flare forecasting systems. <i>The Astrophysical Journal Supplement Series, 243</i>, 36.</p>
+<p>Liu, H., Liu, C., Wang, J. T. L., &amp; Wang, H. (2019). Predicting solar flares using a long short-term memory network. <i>The Astrophysical Journal, 877</i>, 121.</p>
+<p>Nishizuka, N., Sugiura, K., Kubo, Y., Den, M., &amp; Ishii, M. (2018). Deep Flare Net (DeFN) model for solar flare prediction. <i>The Astrophysical Journal, 858</i>, 113.</p>
+<p>Schrijver, C. J. (2007). A characteristic magnetic field pattern associated with all major solar flares and its use in flare forecasting. <i>The Astrophysical Journal Letters, 655</i>, L117&ndash;L120.</p>
+</div>
+</body>
+</html>

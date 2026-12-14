@@ -1,5 +1,7 @@
 # 03 · Solar Flare Forecasting using Deep Learning
 
+**Paper:** [paper/solar_flare_forecasting_paper.pdf](paper/solar_flare_forecasting_paper.pdf) (with bootstrap confidence intervals over active regions; `python scripts/bootstrap_ci.py swansf`).
+
 **Project page:** [docs/index.html](docs/index.html), published at https://pponetwothree.github.io/SOLAR_03/ once GitHub Pages is enabled (Settings → Pages → branch `main`, folder `/docs`).
 
 Forecast whether a solar active region will produce an **M- or X-class flare
