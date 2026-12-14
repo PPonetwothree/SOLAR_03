@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Solar Flare Forecasting</title>
+<meta name="description" content="Neural networks and logistic regression forecast M- and X-class solar flares from SDO/HMI magnetic-field time series.">
+<style>
+  :root {
+    --bg: #fbfaf7; --surface: #ffffff; --text: #1d1f24; --muted: #5d6470;
+    --border: #e3e0d8; --accent: #2a6fdb; --accent2: #e07a1f; --code-bg: #f2f0ea;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #121418; --surface: #1a1d23; --text: #e8e9ec; --muted: #9aa1ad;
+      --border: #2c3039; --accent: #6ea1f0; --accent2: #f0a35c; --code-bg: #22262e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+    font: 17px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 900px; margin: 0 auto; padding: 0 16px 64px; }
+  header { padding: 56px 0 24px; }
+  .eyebrow { color: var(--accent); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; font-size: 13px; }
+  h1 { font-size: clamp(30px, 5vw, 44px); line-height: 1.15; margin: 8px 0 16px; }
+  h2 { font-size: 24px; margin: 48px 0 12px; }
+  p.lead { font-size: 19px; color: var(--muted); max-width: 680px; }
+  a { color: var(--accent); }
+  figure { margin: 20px 0; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 12px; }
+  figure img { width: 100%; height: auto; display: block; border-radius: 4px; background: #fff; }
+  figcaption { color: var(--muted); font-size: 14px; margin-top: 8px; }
+  .steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; padding: 0; list-style: none; counter-reset: s; }
+  .steps li { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; counter-increment: s; }
+  .steps li::before { content: counter(s); display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%;
+    background: var(--accent); color: #fff; font-weight: 700; font-size: 14px; margin-bottom: 6px; }
+  .steps b { display: block; }
+  .steps span { color: var(--muted); font-size: 15px; }
+  .table-wrap { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: 15px; }
+  th, td { padding: 8px 10px; border-bottom: 1px solid var(--border); text-align: right; white-space: nowrap; }
+  th:first-child, td:first-child { text-align: left; }
+  thead th { color: var(--muted); font-weight: 600; }
+  td.bad { color: #c0392b; } td.good { color: var(--accent); font-weight: 600; }
+  .callout { border-left: 4px solid var(--accent2); background: var(--surface); padding: 12px 16px; border-radius: 0 8px 8px 0; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 8px; overflow-x: auto; font-size: 14px; line-height: 1.5; }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  footer { color: var(--muted); font-size: 14px; border-top: 1px solid var(--border); margin-top: 56px; padding-top: 16px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="eyebrow">Physics ML · Project 03</div>
+    <h1>Forecasting solar flares from the Sun's magnetic field</h1>
+    <p class="lead">Solar flares are sudden releases of magnetic energy stored above sunspots. The big ones (M and X class)
+      disrupt radio, GPS and satellites. This project asks: given 12 hours of magnetic-field measurements of an active region,
+      will it produce an M- or X-class flare in the next 24 hours? It compares neural networks that read the time series
+      with the classical approach, logistic regression on SDO/HMI magnetic parameters, on simulated regions and on 331,000 real ones.</p>
+  </header>
+
+  <figure>
+    <img src="img/timeline.png" alt="Three panels over ten days: magnetic flux and hidden free energy of a simulated active region, the flares it produced, and hourly flare forecasts from six models">
+    <figcaption>One simulated active region crossing the Sun. Top: magnetic flux emerges and free energy builds up, then flares drain it.
+      Middle: the flares, with M-class ones in orange. Bottom: each model's hourly forecast; shading marks times when an M flare really followed within 24 hours.</figcaption>
+  </figure>
+
+  <h2>What it does</h2>
+  <ol class="steps">
+    <li><b>Simulate active regions</b><span>Flux emergence, free-energy build-up from shear, and flares drawn from the observed power law.</span></li>
+    <li><b>Observe them like SDO</b><span>Ten SHARP magnetic parameters every 12 minutes, with noise and limb effects.</span></li>
+    <li><b>Label</b><span>Was there a flare of class M1 or above in the next 24 hours? About 5% of windows say yes.</span></li>
+    <li><b>Train</b><span>An LSTM and a dilated 1D CNN on the 12-hour history, and an MLP on the latest values.</span></li>
+    <li><b>Compare</b><span>Against logistic regression and the single-parameter R-value, scored by the true skill statistic (TSS).</span></li>
+  </ol>
+
+  <h2>Results on simulated active regions</h2>
+  <p>Test set: 1,000 active regions the models never saw, 28,477 forecasts, 4.9% followed by an M or X flare.
+    TSS is the hit rate minus the false-alarm rate (1 is perfect, 0 is no skill). Each method's threshold was tuned on separate validation regions.</p>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Method</th><th>Sees</th><th>TSS</th><th>HSS2</th><th>AUC</th><th>Brier skill</th></tr></thead>
+    <tbody>
+      <tr><td>LSTM</td><td>12 h history</td><td>0.903</td><td>0.528</td><td>0.985</td><td>0.557</td></tr>
+      <tr><td>1D CNN</td><td>12 h history</td><td>0.896</td><td>0.550</td><td>0.984</td><td>0.541</td></tr>
+      <tr><td>MLP</td><td>latest values</td><td>0.885</td><td>0.506</td><td>0.983</td><td>0.545</td></tr>
+      <tr><td>Logistic regression + trends</td><td>latest + 12 h mean, spread, slope</td><td class="good">0.908</td><td class="good">0.560</td><td class="good">0.987</td><td class="good">0.593</td></tr>
+      <tr><td>Logistic regression</td><td>latest values</td><td>0.879</td><td>0.509</td><td>0.982</td><td>0.520</td></tr>
+      <tr><td>R-value only</td><td>one parameter</td><td class="bad">0.620</td><td class="bad">0.162</td><td>0.875</td><td>n/a</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <p class="callout"><b>The main finding.</b> Seeing the history helps (flares follow flux emergence and energy build-up, which are trends),
+    but deep learning does not beat a well-built linear model: logistic regression with three simple trend features per parameter
+    ties the LSTM. That matches the real-data literature, where neural networks rarely beat statistical models on these magnetic
+    parameters by much. Most of the signal is "how big, how sheared, how fast is it growing".</p>
+
+  <figure>
+    <img src="img/skill.png" alt="Bar charts of TSS, HSS2 and AUC for six methods">
+    <figcaption>Skill scores on the test set. All learned models cluster near TSS 0.9; the one-number R-value forecast is far behind.</figcaption>
+  </figure>
+
+  <figure>
+    <img src="img/reliability.png" alt="Reliability diagram: forecast probability versus observed flare frequency, close to the diagonal for all models" style="max-width:520px;margin:0 auto">
+    <figcaption>When a model says 30%, flares follow about 30% of the time: the probabilities are calibrated.
+      The TSS-optimal threshold catches ~97% of flares, but most "flare" alarms are false. Where to set the threshold is a policy choice.</figcaption>
+  </figure>
+
+  <h2>Results on real Sun data</h2>
+  <p>SWAN-SF is a public benchmark of 331,185 twelve-hour windows of real SDO/HMI magnetic parameters, 2010–2018, labelled with GOES flares.
+    Models were trained on 2010–2013, tuned on 2013–2014, and tested on 2014–2018: 126,626 windows, 1.7% followed by an M or X flare.</p>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Method</th><th>Sees</th><th>TSS</th><th>HSS2</th><th>AUC</th><th>Brier skill</th></tr></thead>
+    <tbody>
+      <tr><td>LSTM</td><td>12 h history</td><td>0.853</td><td>0.204</td><td>0.972</td><td>0.247</td></tr>
+      <tr><td>1D CNN</td><td>12 h history</td><td class="bad">0.821</td><td>0.222</td><td>0.966</td><td>0.252</td></tr>
+      <tr><td>MLP</td><td>latest values</td><td>0.844</td><td>0.223</td><td>0.972</td><td>0.277</td></tr>
+      <tr><td>Logistic regression + trends</td><td>latest + 12 h mean, spread, slope</td><td>0.867</td><td>0.245</td><td>0.979</td><td>0.339</td></tr>
+      <tr><td>Logistic regression</td><td>latest values</td><td class="good">0.872</td><td class="good">0.278</td><td class="good">0.980</td><td class="good">0.347</td></tr>
+      <tr><td>R-value only</td><td>one parameter</td><td>0.826</td><td>0.191</td><td>0.968</td><td>n/a</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <p class="callout"><b>On real data, the simplest learned model wins.</b> Logistic regression on today's magnetic parameters beats both
+    neural networks on every score. The networks memorise: the windows overlap heavily and there are only ~2,600 flaring examples
+    from a few hundred regions, so their training loss keeps falling while their skill on other years stalls or drops.
+    And one physical number, Schrijver's R (the magnetic flux along strong polarity inversion lines), already reaches TSS 0.83.</p>
+
+  <figure>
+    <img src="img/swansf_training.png" alt="Training loss falls steadily for all networks while validation AUC on other years stays flat for the LSTM and MLP and falls for the CNN">
+    <figcaption>Left: training loss keeps dropping. Right: skill on unseen years does not improve after the first epochs, and the CNN's gets worse. The best-validation epoch is the one kept.</figcaption>
+  </figure>
+  <figure>
+    <img src="img/swansf_skill.png" alt="Bar charts of TSS, HSS2 and AUC for six methods on SWAN-SF test years">
+    <figcaption>Skill on the 2014–2018 test years. High TSS but low HSS2: at the TSS-optimal threshold about 95% of flares are caught, but about 85% of alarms are false, because M and X flares are rare.</figcaption>
+  </figure>
+
+
+  <h2>Run it yourself</h2>
+  <p>The simulated version runs on a laptop CPU in about 15 minutes with no download, and trained models are included.</p>
+<pre><code>pip install -r requirements.txt
+
+python -m flaredl.train --model lstm     # optional: retrain (~9 min)
+python -m flaredl.evaluate --runs runs/synthetic/lstm runs/synthetic/cnn1d runs/synthetic/mlp
+
+# real data: SWAN-SF (Harvard Dataverse doi:10.7910/DVN/EBCFKM), converted copy in this repo's release
+mkdir -p data && cd data && gh release download data-v1 --repo PPonetwothree/SOLAR_03 && cd ..
+python -m flaredl.train --source swansf --model lstm
+python -m flaredl.evaluate --source swansf --runs runs/swansf/lstm</code></pre>
+
+  <p>The simulator is a qualitative physics model, good for learning the forecasting problem but not for science.
+    See the README for the physics in detail and ideas to extend it.</p>
+
+  <footer>
+    Built with NumPy, scikit-learn and PyTorch. Data: SDO/HMI SHARP parameters via SWAN-SF (Angryk et al. 2020); method after Bobra &amp; Couvidat (2015).
+  </footer>
+</main>
+</body>
+</html>
